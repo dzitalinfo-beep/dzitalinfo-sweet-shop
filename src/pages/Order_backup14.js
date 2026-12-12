@@ -1,0 +1,878 @@
+import React, { useState, useEffect, useRef } from "react";
+import { API_BASE } from "../api/config";
+import Layout from "../components/Layout";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+
+// ─── Sweet Shop Weight Popup ──────────────────────────────────────────────────
+function WeightPopup({ item, onAdd, onClose, themeClasses }) {
+  const QUICK_WEIGHTS = [
+    { label: "50g", grams: 50 },
+    { label: "100g", grams: 100 },
+    { label: "250g", grams: 250 },
+    { label: "500g", grams: 500 },
+    { label: "1Kg", grams: 1000 },
+  ];
+
+  const [customGrams, setCustomGrams] = useState("");
+  const [pieces, setPieces] = useState("");
+  const [qty, setQty] = useState(1);
+  const [selectedQuick, setSelectedQuick] = useState(null);
+
+  const kgPrice =
+    item.item_price_per_kg && Number(item.item_price_per_kg) > 0
+      ? Number(item.item_price_per_kg)
+      : Number(item.item_price);
+
+  const itemPrice = Number(item.item_price);
+
+  let gramsValue = 0;
+  if (selectedQuick !== null) {
+    gramsValue = selectedQuick;
+  } else if (customGrams !== "") {
+    gramsValue = parseFloat(customGrams) || 0;
+  }
+
+  const piecesCalc = pieces !== "" ? parseFloat(pieces) || 0 : 0;
+
+  let unitPrice = 0;
+ if (piecesCalc > 0 && gramsValue === 0) {
+  unitPrice = piecesCalc * itemPrice; // ✅ correct
+}
+else if (gramsValue > 0 && piecesCalc === 0) {
+    unitPrice = (gramsValue * kgPrice) / 1000;
+  }
+
+  let totalPrice = 0;
+  if (piecesCalc > 0 && gramsValue === 0) {
+    totalPrice = piecesCalc * itemPrice * qty;
+  } else if (gramsValue > 0 && piecesCalc === 0) {
+    totalPrice = unitPrice * qty;
+  }
+
+  const handleQuick = (grams) => {
+    setSelectedQuick(grams);
+    setCustomGrams("");
+    setPieces("");
+  };
+
+  const handleCustomGrams = (val) => {
+    setCustomGrams(val);
+    setSelectedQuick(null);
+    setPieces("");
+  };
+
+  const handlePieceChange = (val) => {
+    setPieces(val);
+    setSelectedQuick(null);
+    setCustomGrams("");
+  };
+
+  const handleNumberPadClick = (num) => {
+    const newPieces = pieces + num.toString();
+    setPieces(newPieces);
+    setSelectedQuick(null);
+    setCustomGrams("");
+  };
+
+  const handleClearPieces = () => {
+    setPieces("");
+  };
+
+  const handleBackspace = () => {
+    if (pieces.length > 0) {
+      setPieces(pieces.slice(0, -1));
+    }
+  };
+
+  const handleAdd = () => {
+    if (gramsValue <= 0 && piecesCalc <= 0) {
+      return alert("Enter weight OR pieces");
+    }
+
+    const label = gramsValue >= 1000 ? `${gramsValue / 1000}kg` : `${gramsValue}g`;
+  onAdd({
+  id: `${item.id}_${Date.now()}`,
+
+  name:
+    piecesCalc > 0
+      ? `${item.item_name} (${piecesCalc} pcs)`
+      : `${item.item_name} (${label})`,
+
+  price:
+    piecesCalc > 0
+      ? itemPrice.toFixed(2)
+      : (unitPrice / qty).toFixed(2),
+
+  qty: piecesCalc > 0 ? piecesCalc * qty : qty,
+
+  grams: gramsValue,
+  pieces: piecesCalc,
+
+  // ✅ IMPORTANT
+  item_uom: piecesCalc > 0 ? "PCS" : "GRAM",
+
+  // ✅ OPTIONAL (BEST)
+  item_grams: gramsValue || 0
+});
+
+    onClose();
+  };
+
+  const isDark = themeClasses.pageBg.includes("bg-black");
+
+  const popupBg = isDark
+    ? "bg-gray-900 text-white border border-gray-700"
+    : "bg-white text-gray-900 border border-gray-200";
+  const inputStyle = isDark
+    ? "bg-gray-800 border-gray-600 text-white"
+    : "bg-gray-100 border-gray-300 text-gray-900";
+  const quickBtnBase = isDark
+    ? "border-gray-600 bg-gray-800 text-white hover:bg-gray-700"
+    : "border-gray-300 bg-gray-100 text-gray-800 hover:bg-gray-200";
+  const quickBtnActive = "bg-orange-500 border-orange-600 text-white scale-105";
+  const rowStyle = isDark ? "bg-gray-800 border-gray-700" : "bg-gray-50 border-gray-200";
+  const numBtnStyle = isDark
+    ? "bg-gray-800 border-gray-600 text-white hover:bg-gray-700 active:scale-95"
+    : "bg-gray-100 border-gray-300 text-gray-900 hover:bg-gray-200 active:scale-95";
+
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-2">
+      {/* NO SCROLL — everything fits in one screen */}
+      <div className={`w-full max-w-lg rounded-2xl shadow-2xl p-4 ${popupBg} flex flex-col`} style={{ maxHeight: "96vh" }}>
+
+        {/* ── Header ── */}
+        <div className="flex justify-between items-center mb-3 flex-shrink-0">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-orange-500">Loose Item</p>
+            <h2 className="text-xl font-black leading-tight">{item.item_name}</h2>
+            <p className="text-sm font-semibold text-green-500">₹{kgPrice.toFixed(2)} / kg &nbsp;|&nbsp; ₹{itemPrice.toFixed(2)} / pc</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-red-600 text-white font-bold flex items-center justify-center text-base hover:bg-red-700 transition flex-shrink-0 ml-2"
+          >✕</button>
+        </div>
+
+        {/* ── ROW 1: Quick Weight Buttons — all 5 in one row ── */}
+        <div className="flex-shrink-0 mb-2">
+          <p className="text-xs font-bold uppercase tracking-widest mb-1 opacity-60">Quick Weight</p>
+          <div className="flex gap-1">
+            {QUICK_WEIGHTS.map((w) => (
+              <button
+                key={w.grams}
+                onClick={() => handleQuick(w.grams)}
+                className={`flex-1 py-2 rounded-lg border-2 font-bold text-xs transition transform ${
+                  selectedQuick === w.grams ? quickBtnActive : quickBtnBase
+                }`}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ── ROW 2: Custom Grams + Pieces Input — side by side ── */}
+        <div className="flex gap-2 mb-2 flex-shrink-0">
+          <div className="flex-1">
+            <p className="text-xs font-bold uppercase tracking-widest mb-1 opacity-60">Custom Grams</p>
+            <input
+              type="number"
+              placeholder="e.g. 150"
+              value={customGrams}
+              onChange={(e) => handleCustomGrams(e.target.value)}
+              className={`w-full text-center text-sm rounded-lg border-2 px-2 py-2 font-bold ${inputStyle}`}
+            />
+          </div>
+          <div className="flex-1">
+            <p className="text-xs font-bold uppercase tracking-widest mb-1 opacity-60">Pieces</p>
+            <input
+              type="text"
+              placeholder="0"
+              value={pieces}
+              onChange={(e) => handlePieceChange(e.target.value)}
+              className={`w-full text-center text-sm rounded-lg border-2 px-2 py-2 font-bold ${inputStyle}`}
+            />
+          </div>
+        </div>
+
+        {/* ── ROW 3: Number Pad — 0–9 + Back + Clear in a single compact grid ── */}
+        <div className="flex-shrink-0 mb-2">
+          <p className="text-xs font-bold uppercase tracking-widest mb-1 opacity-60">Number Pad (Pieces)</p>
+          {/* Single row: 0 1 2 3 4 5 6 7 8 9 ← CLR */}
+          <div className="grid grid-cols-11 gap-1">
+            {[0,1,2,3,4,5,6,7,8,9].map((num) => (
+              <button
+                key={num}
+                onClick={() => handleNumberPadClick(num)}
+                className={`py-2 rounded-lg border-2 font-bold text-sm transition transform ${numBtnStyle}`}
+              >
+                {num}
+              </button>
+            ))}
+            {/* Backspace */}
+            <button
+              onClick={handleBackspace}
+              className={`py-2 rounded-lg border-2 font-bold text-xs transition transform ${
+                isDark
+                  ? "bg-yellow-700 border-yellow-800 text-white hover:bg-yellow-600"
+                  : "bg-yellow-500 border-yellow-600 text-white hover:bg-yellow-600"
+              }`}
+            >
+              ←
+            </button>
+          </div>
+          {/* Clear button below — full width */}
+          <button
+            onClick={handleClearPieces}
+            className={`w-full mt-1 py-1 rounded-lg border-2 font-bold text-xs transition transform ${
+              isDark
+                ? "bg-red-700 border-red-800 text-white hover:bg-red-600"
+                : "bg-red-500 border-red-600 text-white hover:bg-red-600"
+            }`}
+          >
+            Clear Pieces
+          </button>
+        </div>
+
+        {/* ── ROW 4: Summary Table ── */}
+        <div className={`rounded-lg border-2 mb-2 overflow-hidden flex-shrink-0 ${rowStyle}`}>
+          <div className="grid grid-cols-5 text-xs font-black uppercase tracking-wider opacity-60 px-2 py-1 border-b border-gray-300/30">
+            <span>Item</span>
+            <span className="text-center">Price</span>
+            <span className="text-center">Grams</span>
+            <span className="text-center">Pcs</span>
+            <span className="text-right">Total</span>
+          </div>
+          <div className="grid grid-cols-5 items-center gap-1 px-2 py-1 text-xs">
+            <span className="font-bold truncate">{item.item_name}</span>
+         <span className="text-center font-bold text-green-500">
+  {piecesCalc > 0 && gramsValue === 0
+    ? `₹${itemPrice.toFixed(2)}`
+    : gramsValue > 0
+    ? `₹${unitPrice.toFixed(2)}`
+    : "—"}
+</span>
+
+            <span className="text-center font-bold">
+              {gramsValue > 0 ? `${gramsValue}g` : "—"}
+            </span>
+            <span className="text-center font-bold">
+              {piecesCalc > 0 ? `${parseInt(piecesCalc)}` : "—"}
+            </span>
+            <span className="text-right font-black text-orange-500">
+              {totalPrice > 0 ? `₹${totalPrice.toFixed(2)}` : "—"}
+            </span>
+          </div>
+        </div>
+
+        {/* ── ROW 5: Calc summary + Qty — side by side ── */}
+        <div className="flex gap-2 mb-3 flex-shrink-0 items-center">
+          {/* Calculation */}
+          <div className={`flex-1 rounded-lg px-2 py-1 text-xs font-bold ${isDark ? "bg-gray-800" : "bg-orange-50"}`}>
+            {(gramsValue > 0 || piecesCalc > 0) ? (
+              piecesCalc > 0 && gramsValue === 0 ? (
+                <p>
+             {parseInt(piecesCalc)} pcs × ₹{itemPrice.toFixed(2)} =
+<span className="text-orange-500 font-black">
+  ₹{(piecesCalc * itemPrice).toFixed(2)}
+</span>
+                  {qty > 1 && <span className="text-green-500"> × {qty} = ₹{totalPrice.toFixed(2)}</span>}
+                </p>
+              ) : (
+                <p>
+                  {gramsValue}g × ₹{kgPrice.toFixed(2)}/kg = <span className="text-orange-500 font-black">₹{unitPrice.toFixed(2)}</span>
+                  {qty > 1 && <span className="text-green-500"> × {qty} = ₹{totalPrice.toFixed(2)}</span>}
+                </p>
+              )
+            ) : (
+              <p className="opacity-50">Select weight or pieces</p>
+            )}
+          </div>
+
+          {/* Qty selector */}
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <span className="font-bold text-xs">Qty:</span>
+            <button
+              onClick={() => setQty(Math.max(1, qty - 1))}
+              className="w-6 h-6 rounded-md bg-red-600 text-white text-xs font-bold flex items-center justify-center hover:bg-red-700"
+            >−</button>
+            <span className="text-sm font-black w-4 text-center">{qty}</span>
+            <button
+              onClick={() => setQty(qty + 1)}
+              className="w-6 h-6 rounded-md bg-green-600 text-white text-xs font-bold flex items-center justify-center hover:bg-green-700"
+            >+</button>
+          </div>
+        </div>
+
+        {/* ── Add Button ── */}
+        <button
+          onClick={handleAdd}
+          disabled={gramsValue <= 0 && piecesCalc <= 0}
+          className={`w-full py-3 rounded-lg font-black text-sm transition transform flex-shrink-0 ${
+            gramsValue > 0 || piecesCalc > 0
+              ? "bg-gradient-to-r from-orange-500 to-orange-600 text-white hover:from-orange-600 hover:to-orange-700 shadow-lg hover:shadow-xl hover:scale-105"
+              : "bg-gray-400 text-gray-200 cursor-not-allowed"
+          }`}
+        >
+          {gramsValue > 0 || piecesCalc > 0
+            ? `✓ Add — ₹${totalPrice.toFixed(2)}`
+            : "Select Weight OR Pieces"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Orders Component ────────────────────────────────────────────────────
+function Orders() {
+  const { username, branch } = useAuth();
+  const navigate = useNavigate();
+  const searchRef = useRef(null);
+
+  const [categories, setCategories] = useState([]);
+  const [items, setItems] = useState([]);
+  const [kotItems, setKotItems] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [processing, setProcessing] = useState(false);
+  const [paymentModes, setPaymentModes] = useState([]);
+  const [selectedPaymentMode, setSelectedPaymentMode] = useState("");
+  const [discountPercent, setDiscountPercent] = useState("");
+  const [showKotDetails, setShowKotDetails] = useState(false);
+  const [tables, setTables] = useState([]);
+  const [selectedTable, setSelectedTable] = useState(null);
+  const [selectedItemId, setSelectedItemId] = useState(null);
+  const [isParcel, setIsParcel] = useState(0);
+  const [theme, setTheme] = useState("light");
+  const [customerName, setCustomerName] = useState("");
+  const [customerMobile, setCustomerMobile] = useState("");
+  const [whatsappSms, setWhatsappSms] = useState(false);
+
+  const [weightPopupItem, setWeightPopupItem] = useState(null);
+  const [looseMode, setLooseMode] = useState(false);
+
+  const orderRef = Date.now().toString();
+
+  const themeClasses =
+    theme === "light"
+      ? {
+          pageBg: "bg-gray-100 text-gray-900 font-bold",
+          menuBg: "bg-white/80 font-bold",
+          itemBg: "bg-gray-300 hover:bg-gray-400 font-bold",
+          itemText: "text-black font-bold",
+          selectedCategory: "bg-orange-500 text-black font-bold",
+          kotBg: "bg-white/80 font-bold",
+          inputBg: "bg-white/60 border-gray-400 text-gray-900 font-bold",
+          buttonBg: "bg-gray-600 text-white font-bold",
+          paymentActive: "bg-gray-600 border-gray-500 text-white font-bold",
+          paymentInactive:
+            "bg-white/60 border-gray-400 hover:bg-gray-300 text-gray-900 font-bold",
+        }
+      : {
+          pageBg: "bg-black text-white font-bold",
+          menuBg: "bg-black/70 font-bold",
+          itemBg: "bg-blue-950 hover:bg-blue-800 font-bold",
+          itemText: "text-white font-bold",
+          selectedCategory: "bg-orange-500 text-black font-bold",
+          kotBg: "bg-black/70 font-bold",
+          inputBg: "bg-black/60 border-gray-700 text-white font-bold",
+          buttonBg: "bg-blue-700 text-white font-bold",
+          paymentActive: "bg-blue-700 border-blue-500 text-white font-bold",
+          paymentInactive:
+            "bg-black/60 border-gray-600 hover:bg-blue-800 text-white font-bold",
+        };
+
+  const safeFetch = async (url) => {
+    try {
+      const res = await fetch(url);
+      const text = await res.text();
+      return text ? JSON.parse(text) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const fetchTables = async () => {
+    try {
+      const res = await fetch(
+        `${API_BASE}?key=dzital_key&pswd=Hibujji@123&table=get_active_table&transac=get&condition=get_status_active_tables&branch=${branch}`,
+      );
+      const data = await res.json();
+
+      const mappedTables = data.map((t, idx) => ({
+        id: idx + 1,
+        name: t.table_name,
+        seats: 4,
+        status: t.table_booked_status === "1" ? "Occupied" : "Available",
+      }));
+
+      setTables(mappedTables);
+
+      const defaultTable =
+        mappedTables.find((t) => t.name === "TAKE OVER") ||
+        mappedTables.find((t) => t.status === "Available") ||
+        mappedTables[0];
+
+      if (defaultTable) setSelectedTable(defaultTable);
+    } catch (err) {
+      console.error("Error fetching tables:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchTables();
+  }, [branch]);
+
+  useEffect(() => {
+    safeFetch(
+      `${API_BASE}?key=dzital_key&pswd=Hibujji@123&table=groups&transac=get&branch=${branch}`,
+    ).then(setCategories);
+    safeFetch(
+      `${API_BASE}?key=dzital_key&pswd=Hibujji@123&table=items&transac=get&branch=${branch}`,
+    ).then(setItems);
+    safeFetch(
+      `${API_BASE}?key=dzital_key&pswd=Hibujji@123&table=payment_modes&transac=get`,
+    ).then((data) => {
+      setPaymentModes(data);
+      if (data.length) setSelectedPaymentMode(data[0].name);
+    });
+  }, [branch]);
+
+  useEffect(() => {
+    searchRef.current?.focus();
+  }, [selectedCategory]);
+
+  const filteredItems = searchTerm
+    ? items.filter((i) =>
+        i.item_name.toLowerCase().includes(searchTerm.toLowerCase()),
+      )
+    : selectedCategory
+      ? items.filter((i) => i.group === selectedCategory.item_name)
+      : items;
+
+  const addItem = (item) => {
+    setSelectedItemId(item.id);
+    if (item.item_unit_type === "kg" || item.item_unit_type === "both") {
+      setWeightPopupItem(item);
+      return;
+    }
+
+    const exist = kotItems.find((i) => i.id === item.id);
+    if (exist) {
+      setKotItems(
+        kotItems.map((i) => (i.id === item.id ? { ...i, qty: i.qty + 1 } : i)),
+      );
+    } else {
+      setKotItems([
+        ...kotItems,
+        { id: item.id, name: item.item_name, price: item.item_price, qty: 1 },
+      ]);
+    }
+    setSearchTerm("");
+    if (searchRef.current) searchRef.current.focus();
+  };
+
+  const handleWeightAdd = (weightItem) => {
+    setKotItems((prev) => [...prev, { ...weightItem, qty: weightItem.qty || 1 }]);
+    setSearchTerm("");
+    if (searchRef.current) searchRef.current.focus();
+  };
+
+  const inc = (i) =>
+    setKotItems(
+      kotItems.map((x) => (x.id === i.id ? { ...x, qty: x.qty + 1 } : x)),
+    );
+  const dec = (i) =>
+    setKotItems(
+      kotItems
+        .map((x) => (x.id === i.id ? { ...x, qty: x.qty - 1 } : x))
+        .filter((x) => x.qty > 0),
+    );
+
+  const subTotal = kotItems.reduce((a, i) => a + i.qty * Number(i.price), 0);
+  const discountAmt = discountPercent ? (subTotal * discountPercent) / 100 : 0;
+  const finalAmount = subTotal - discountAmt;
+
+  const finalize = async () => {
+    let finalTableName = selectedTable?.name;
+
+    if (isParcel === 1) {
+      const diningTable =
+        tables.find((t) => t.name.toLowerCase().includes("take")) ||
+        selectedTable;
+      finalTableName = diningTable?.name;
+    }
+
+    if (isParcel === 2) {
+      const retailTable =
+        tables.find((t) => t.name.toLowerCase().includes("retail")) ||
+        selectedTable;
+      finalTableName = retailTable?.name;
+    }
+
+    if (!kotItems.length) return alert("Add items");
+    if (!selectedTable) return alert("Please select a table");
+    if (isParcel === 0) return alert("Please select Dinning Order or Retail Sale");
+
+    setProcessing(true);
+
+    try {
+      await fetch(
+        `${API_BASE}?key=dzital_key&pswd=Hibujji@123&transac=insert_kot&username=${username}&branch=${branch}&order_ref=${orderRef}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+       kotItems.map((i) => ({
+  item_name: i.name,
+  item_qty: i.qty,
+  item_price: i.price,
+
+  // ✅ ADD THIS
+  item_uom: i.item_uom || "PCS",
+  item_grams: i.item_grams || 0,
+
+  payment_mode: selectedPaymentMode,
+  invoice_disc_per: discountPercent,
+  branch,
+  table_name: finalTableName,
+  is_parcel: isParcel,
+  customerName: customerName,
+  customerMobile: customerMobile,
+})),
+          ),
+        },
+      );
+
+      // ✅ Normalize kotItems to Checkout-compatible field names before passing
+      const normalizedKotItems = kotItems.map((i) => ({
+        item_name: i.name,
+        item_qty: i.qty,
+        item_price: i.price,
+        item_taxable_price: i.price,
+        total_amount: Number(i.qty) * Number(i.price),
+        item_uom: i.item_uom || "PCS",
+        item_grams: i.item_grams || 0,
+      }));
+
+      navigate("/checkout", {
+        state: {
+          tableName: finalTableName,
+          orderRef,
+          autoPrint: true,
+          isParcel,
+          customerName: customerName,
+          customerMobile: customerMobile,
+          sendWhatsapp: whatsappSms,
+          kotItems: normalizedKotItems, // ✅ Pass normalized KOT items
+          discountPercent: discountPercent,
+          selectedPaymentMode: selectedPaymentMode,
+        },
+      });
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const selectTableByOrderType = (type) => {
+    if (!tables.length) return;
+    if (type === 1) {
+      const diningTable =
+        tables.find((t) => t.name.toLowerCase().includes("take")) ||
+        tables.find((t) => t.status === "Available");
+      if (diningTable) setSelectedTable(diningTable);
+    }
+    if (type === 2) {
+      const retailTable =
+        tables.find((t) => t.name.toLowerCase().includes("retail")) ||
+        tables.find((t) => t.name.toLowerCase().includes("sale"));
+      if (retailTable) setSelectedTable(retailTable);
+    }
+  };
+
+  // ─── KOT Panel (reusable for desktop + mobile) ──────────────────────────────
+  const KotPanel = () => (
+    <>
+      <h2 className="font-bold mb-3 text-lg">KOT</h2>
+
+      {kotItems.map((i) => (
+        <div key={i.id} className="flex justify-between items-center mb-2 font-bold">
+          <span className="text-sm md:text-base font-bold">{i.name}</span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => dec(i)}
+              className="w-7 h-7 rounded-full bg-red-600 text-white font-bold flex items-center justify-center"
+            >−</button>
+            <span className="text-sm md:text-base font-bold">{i.qty}</span>
+            <button
+              onClick={() => inc(i)}
+              className="w-7 h-7 rounded-full bg-green-600 text-white font-bold flex items-center justify-center"
+            >+</button>
+          </div>
+        </div>
+      ))}
+
+      <hr className="my-3 border-gray-600" />
+
+      {/* Order Type */}
+      <div className="mb-4 space-y-2">
+        <button
+          onClick={() => { setIsParcel(1); selectTableByOrderType(1); }}
+          className={`w-full py-3 px-3 rounded font-bold text-sm transition transform ${
+            isParcel === 1
+              ? "bg-gradient-to-r from-purple-600 to-pink-600 text-white border-2 border-purple-700 shadow-lg scale-105"
+              : "bg-gray-400 text-white border-2 border-gray-500 hover:bg-gray-500"
+          }`}
+        >Dinning</button>
+        <button
+          onClick={() => { setIsParcel(2); selectTableByOrderType(2); }}
+          className={`w-full py-3 px-3 rounded font-bold text-sm transition transform ${
+            isParcel === 2
+              ? "bg-gradient-to-r from-green-600 to-emerald-600 text-white border-2 border-green-700 shadow-lg scale-105"
+              : "bg-gray-400 text-white border-2 border-gray-500 hover:bg-gray-500"
+          }`}
+        >Retail Sale</button>
+      </div>
+
+      <p className="text-sm font-bold mb-2">Payment Mode</p>
+      <div className="flex flex-wrap gap-2 mb-3">
+        {paymentModes.map((p) => (
+          <div
+            key={p.id}
+            onClick={() => setSelectedPaymentMode(p.name)}
+            className={`cursor-pointer px-3 py-1 rounded border text-sm transition ${
+              selectedPaymentMode === p.name ? themeClasses.paymentActive : themeClasses.paymentInactive
+            }`}
+          >{p.name}</div>
+        ))}
+      </div>
+
+      <p className="text-sm mb-1 font-bold">Subtotal: ₹{subTotal.toFixed(2)}</p>
+
+      <input
+        type="number"
+        value={discountPercent}
+        onChange={(e) => setDiscountPercent(e.target.value)}
+        placeholder="Discount %"
+        className={`w-full p-2 mb-2 rounded ${themeClasses.inputBg}`}
+      />
+
+      <div className="space-y-2 mb-3">
+        <input
+          type="text"
+          placeholder="Customer Name"
+          value={customerName}
+          onChange={(e) => setCustomerName(e.target.value)}
+          className={`w-full p-2 rounded text-sm ${themeClasses.inputBg}`}
+        />
+        <input
+          type="text"
+          placeholder="Mobile Number"
+          value={customerMobile}
+          onChange={(e) => setCustomerMobile(e.target.value)}
+          className={`w-full p-2 rounded text-sm ${themeClasses.inputBg}`}
+        />
+      </div>
+
+      <div className="flex items-center gap-2 mb-3">
+        <input
+          type="checkbox"
+          id="whatsappToggle"
+          checked={whatsappSms}
+          onChange={(e) => setWhatsappSms(e.target.checked)}
+          className="w-4 h-4 cursor-pointer"
+        />
+        <label htmlFor="whatsappToggle" className={`text-sm font-bold ${themeClasses.itemText}`}>
+          Send WhatsApp Bill?
+        </label>
+      </div>
+
+      <button
+        disabled={processing}
+        onClick={finalize}
+        className={`w-full p-3 rounded font-bold ${themeClasses.buttonBg}`}
+      >
+        Finalize & Pay ₹{finalAmount.toFixed(2)}
+      </button>
+    </>
+  );
+
+  /* ─── UI ─────────────────────────────────────────────────────────────────── */
+  return (
+    <Layout>
+      {/* Weight Popup */}
+      {weightPopupItem && (
+        <WeightPopup
+          item={weightPopupItem}
+          onAdd={handleWeightAdd}
+          onClose={() => setWeightPopupItem(null)}
+          themeClasses={themeClasses}
+        />
+      )}
+
+      <div className={`min-h-screen grid grid-cols-1 md:grid-cols-12 gap-3 p-3 ${themeClasses.pageBg}`}>
+
+        {/* LEFT MENU — DESKTOP */}
+        <div className={`hidden md:block md:col-span-3 p-3 rounded ${themeClasses.menuBg}`}>
+          <button
+            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            className="block md:hidden px-6 py-3 m-4 rounded bg-orange-500 text-white font-bold"
+          >
+            Switch to {theme === "light" ? "Navy Blue" : "Light"} Theme
+          </button>
+
+          <div className="mb-3">
+            <button
+              onClick={() => setLooseMode(!looseMode)}
+              className={`w-full py-2 px-3 rounded-lg font-black text-sm border-2 transition transform ${
+                looseMode
+                  ? "bg-orange-500 border-orange-600 text-white scale-105 shadow-md"
+                  : theme === "dark"
+                    ? "bg-gray-800 border-gray-600 text-gray-300 hover:bg-gray-700"
+                    : "bg-white border-gray-300 text-gray-700 hover:bg-orange-50"
+              }`}
+            >
+              ⚖️ {looseMode ? "Loose Items: ON" : "Loose Items: OFF"}
+            </button>
+          </div>
+
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setSelectedCategory(c)}
+              className={`w-full text-left px-3 py-2 mb-2 rounded text-sm transition ${
+                selectedCategory?.id === c.id
+                  ? themeClasses.selectedCategory
+                  : themeClasses.itemBg
+              }`}
+            >
+              {c.item_name}
+            </button>
+          ))}
+        </div>
+
+        {/* MOBILE MENU */}
+        <div className="md:hidden">
+          <div className="mb-2">
+            <button
+              onClick={() => setLooseMode(!looseMode)}
+              className={`w-full py-2 px-3 rounded-lg font-black text-sm border-2 transition ${
+                looseMode
+                  ? "bg-orange-500 border-orange-600 text-white"
+                  : "bg-white border-gray-300 text-gray-700"
+              }`}
+            >
+              ⚖️ {looseMode ? "Loose Items: ON" : "Loose Items: OFF"}
+            </button>
+          </div>
+          <div className="flex overflow-x-auto gap-2 mb-3">
+            <button
+              onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+              className="hidden md:block px-6 py-3 m-4 rounded bg-orange-500 text-white font-bold"
+            >
+              Switch to {theme === "light" ? "Navy Blue" : "Light"} Theme
+            </button>
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setSelectedCategory(c)}
+                className={`flex-shrink-0 px-3 py-1 rounded text-sm transition ${
+                  selectedCategory?.id === c.id
+                    ? themeClasses.selectedCategory
+                    : themeClasses.itemBg
+                }`}
+              >
+                {c.item_name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ITEMS */}
+        <div className="md:col-span-6 flex flex-col gap-3">
+          <div className="sticky top-0 z-10 bg-inherit">
+            <div className="flex items-center gap-2">
+              <input
+                ref={searchRef}
+                type="text"
+                placeholder="Search items..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full px-3 py-2 border rounded"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {filteredItems.map((item) => (
+              <div
+                key={item.id}
+                onClick={() => addItem(item)}
+                className={`p-1 rounded cursor-pointer transition relative
+                  ${
+                    selectedItemId === item.id
+                      ? "bg-orange-500"
+                      : themeClasses.itemBg
+                  }`}
+              >
+                {(item.item_unit_type === "kg" || item.item_unit_type === "both") && (
+                  <span className="absolute top-1 right-1 text-xs bg-orange-500 text-white px-1 rounded font-bold">
+                    ⚖️
+                  </span>
+                )}
+
+                <p className={`text-sm md:text-base font-bold ${themeClasses.itemText}`}>
+                  {item.item_name}
+                </p>
+                <p className={`text-xs md:text-sm font-bold ${themeClasses.itemText}`}>
+                  ₹{Number(
+                    item.item_unit_type === "kg"
+                      ? item.item_price_per_kg
+                      : item.item_price
+                  ).toFixed(2)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* KOT — DESKTOP */}
+        <div className={`hidden md:block md:col-span-3 p-4 rounded ${themeClasses.kotBg}`}>
+          <KotPanel />
+        </div>
+
+        {/* MOBILE CART BAR */}
+        {kotItems.length > 0 && (
+          <div className={`fixed bottom-0 left-0 right-0 md:hidden p-3 ${themeClasses.kotBg}`}>
+            <button
+              onClick={() => setShowKotDetails(true)}
+              className={`w-full py-3 rounded font-bold ${themeClasses.buttonBg}`}
+            >
+              View Order ₹{finalAmount.toFixed(2)}
+            </button>
+          </div>
+        )}
+
+        {/* MOBILE KOT PANEL */}
+        {showKotDetails && (
+          <div className="fixed inset-0 bg-black/80 z-50 flex flex-col md:hidden">
+            <div className={`rounded-t-2xl p-4 max-h-[85vh] overflow-y-auto ${themeClasses.kotBg}`}>
+              <div className="flex justify-between mb-3 font-bold">
+                <h2 className="font-bold text-lg">Order</h2>
+                <button onClick={() => setShowKotDetails(false)}>✕</button>
+              </div>
+              <KotPanel />
+            </div>
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+}
+
+export default Orders;
+
+
